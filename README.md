@@ -11,13 +11,16 @@ g++ -std=c++20 -O2 -Wall -Wextra -pedantic -Iinclude src/nougat.cpp examples/dem
 ./nougat-demo
 ```
 
-The demo writes `nougat-demo.wav`, mixing two sine-wave voices with independent gain and pan.
+The demo writes `nougat-demo.wav`, mixing two sine-wave voices with independent gain, pan, and click-free fade-in settings.
 
 ## Embed it
 
 ```cpp
 nougat::Engine audio({48000, 32, 0.8f});
-audio.play_sine(440.0f, 0.25f, {.gain = 0.5f, .pan = -0.2f});
+auto voice = audio.play_sine(440.0f, 0.25f, {.gain = 0.5f, .pan = -0.2f,
+											 .fade_in_seconds = 0.01f,
+											 .fade_out_seconds = 0.05f});
+voice->stop(); // Fades out instead of cutting abruptly.
 
 std::vector<nougat::StereoFrame> output(512);
 audio.render(output); // send output to your device callback

@@ -8,11 +8,17 @@
 int main() {
     constexpr std::uint32_t sample_rate = 48'000;
     nougat::Engine engine({sample_rate, 8, 0.35f});
-    engine.play_sine(220.0f, 2.0f, {.gain = 0.35f, .pan = -0.4f});
-    engine.play_sine(440.0f, 2.0f, {.gain = 0.18f, .pan = 0.4f});
+    auto bass = engine.play_sine(220.0f, 2.0f, {.gain = 0.35f, .pan = -0.4f,
+                                                .fade_in_seconds = 0.02f,
+                                                .fade_out_seconds = 0.08f});
+    engine.play_sine(440.0f, 2.0f, {.gain = 0.18f, .pan = 0.4f,
+                                    .fade_in_seconds = 0.02f,
+                                    .fade_out_seconds = 0.08f});
 
     std::vector<nougat::StereoFrame> frames(sample_rate * 2);
-    engine.render(frames);
+    engine.render(std::span(frames).subspan(0, sample_rate));
+    if (bass) bass->stop();
+    engine.render(std::span(frames).subspan(sample_rate));
 
     std::ofstream file("nougat-demo.wav", std::ios::binary);
     const std::uint32_t data_size = static_cast<std::uint32_t>(frames.size() * 2 * sizeof(std::int16_t));

@@ -21,12 +21,24 @@ struct Voice::State {
     VoiceParams params;
     std::atomic<std::size_t> cursor = 0;
     std::atomic<bool> playing = true;
+    std::size_t fade_in_frames = 0;
+    std::size_t fade_out_frames = 0;
+    std::size_t envelope_cursor = 0;
+    std::size_t release_remaining = 0;
+    bool stopping = false;
 };
 
 Voice::Voice(std::shared_ptr<State> state) noexcept : state_(std::move(state)) {}
 VoiceId Voice::id() const noexcept { return state_->id; }
 bool Voice::playing() const noexcept { return state_->playing.load(); }
-void Voice::stop() noexcept { state_->playing.store(false); }
+void Voice::stop() noexcept {
+    if (state_->fade_out_frames == 0) {
+        state_->playing.store(false);
+        return;
+    }
+    state_->stopping = true;
+    state_->release_remaining = state_->fade_out_frames;
+}
 void Voice::set_gain(Sample gain) noexcept { state_->params.gain = clamp_gain(gain); }
 void Voice::set_pan(Sample pan) noexcept { state_->params.pan = clamp_pan(pan); }
 
@@ -61,6 +73,10 @@ std::shared_ptr<Voice> Engine::play(std::span<const Sample> mono_samples, VoiceP
     state->params.gain = clamp_gain(params.gain);
     state->params.pan = clamp_pan(params.pan);
     state->params.loop = params.loop;
+    state->params.fade_in_seconds = std::max(0.0f, params.fade_in_seconds);
+    state->params.fade_out_seconds = std::max(0.0f, params.fade_out_seconds);
+    state->fade_in_frames = static_cast<std::size_t>(state->params.fade_in_seconds * impl_->config.sample_rate);
+    state->fade_out_frames = static_cast<std::size_t>(state->params.fade_out_seconds * impl_->config.sample_rate);
     impl_->voices.push_back(state);
     return std::shared_ptr<Voice>(new Voice(std::move(state)));
 }
@@ -102,9 +118,18 @@ void Engine::render(std::span<StereoFrame> output) noexcept {
                 if (!voice->params.loop) { voice->playing.store(false); break; }
                 cursor = 0;
             }
+            auto envelope = 1.0f;
+            if (voice->fade_in_frames > 0 && voice->envelope_cursor < voice->fade_in_frames)
+                envelope = static_cast<float>(voice->envelope_cursor + 1) / voice->fade_in_frames;
+            if (voice->stopping) {
+                envelope *= static_cast<float>(voice->release_remaining - 1) / voice->fade_out_frames;
+                if (--voice->release_remaining == 0) voice->playing.store(false);
+            }
             const auto sample = voice->samples[cursor++];
-            frame.left += sample * left;
-            frame.right += sample * right;
+            frame.left += sample * left * envelope;
+            frame.right += sample * right * envelope;
+            ++voice->envelope_cursor;
+            if (!voice->playing.load()) break;
         }
         voice->cursor.store(cursor);
     }

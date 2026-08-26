@@ -26,13 +26,15 @@ struct VoiceParams {
     Sample gain = 1.0f;
     Sample pan = 0.0f;
     bool loop = false;
+    float fade_in_seconds = 0.0f;
+    float fade_out_seconds = 0.0f;
 };
 
 class Voice {
 public:
     VoiceId id() const noexcept;
     bool playing() const noexcept;
-    void stop() noexcept;
+    void stop() noexcept; // Uses VoiceParams::fade_out_seconds when configured.
     void set_gain(Sample gain) noexcept;
     void set_pan(Sample pan) noexcept;
 
